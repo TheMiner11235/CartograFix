@@ -1,0 +1,76 @@
+// Copyright Coffee Stain Studios. All Rights Reserved.
+
+#pragma once
+
+#include "FactoryGame.h"
+#include "FGFactoryBuildingHologram.h"
+#include "FGFoundationHologram.generated.h"
+
+/**
+ * Base hologram for foundation type buildables.
+ */
+UCLASS()
+class FACTORYGAME_API AFGFoundationHologram : public AFGFactoryBuildingHologram
+{
+	GENERATED_BODY()
+public:
+	AFGFoundationHologram();
+
+	// Begin AActor interface
+	virtual void BeginPlay() override;
+	// End AActor interface
+
+	// Begin AFGHologram interface
+	virtual void SetHologramLocationAndRotation( const FHitResult& hitResult ) override;
+	virtual bool TrySnapToActor( const FHitResult& hitResult ) override;
+	virtual void GetSupportedBuildModes_Implementation( TArray<TSubclassOf<UFGBuildGunModeDescriptor>>& out_buildmodes ) const override;
+	virtual int32 GetRotationStep() const override;
+	// End AFGHologram interface
+
+	virtual bool IsInZoopBuildMode() const override;
+
+protected:
+	bool CanSnapVertically( class AFGBuildableFoundation* toFoundation, float dirZ ) const;
+
+	// Begin AFGBuildableHologram interface
+	virtual void CreateZoopInstances( const FIntVector& DesiredZoop ) override;
+	virtual FVector ConvertZoopToWorldLocation( const FIntVector& zoop ) const override;
+	virtual bool IsHologramIdenticalToActor( AActor* actor, const FTransform& hologramTransform ) const override;
+	// End AFGBuildableHologram Interface
+
+	virtual void SetZoopFromHitresult( const FHitResult& hitResult ) override;
+
+	void CreateDefaultFoundationZoop( const FHitResult& hitResult );
+	void CreateVerticalFoundationZoop( const FHitResult& hitResult );
+
+protected:
+	/** Defaults from the default buildable. */
+	float mWidth;
+	float mDepth;
+	float mHeight;
+	float mElevation;
+	bool mIsFrame;
+	FFoundationSideSelectionFlags mDisableSnapOn;
+
+	bool mIsSnappedVertically;
+
+	/** The rotation step to use when fine tuning. Currently used when holding SnapToGuidelines. */
+	UPROPERTY( EditDefaultsOnly, Category = "Hologram" )
+	int32 mFineTuneRotationStep;
+	
+	/** Will snap to the top / bottom of other foundations when aiming at the side and above / below this ratio * height. */
+	UPROPERTY( EditDefaultsOnly, Category = "Hologram" )
+	float mSnapVerticalHitZoneRatio;
+
+	/** Limits zooping to only lines */
+	UPROPERTY( EditDefaultsOnly, Category = "Hologram" )
+	bool mOnlyAllowLineZoop;
+
+	// TODO: Prototype, maybe remove
+	/** !PROTOTYPE! - Enables / Disables the corner rotation mode which is accessed by holding ctrl when snapping to certain buildables. */
+	UPROPERTY( EditDefaultsOnly, Category = "Hologram" )
+	bool mAllowCornerRotationMode;
+
+	UPROPERTY( EditDefaultsOnly, Category = "Hologram|BuildMode" )
+	TSubclassOf< class UFGHologramBuildModeDescriptor > mBuildModeVerticalZoop;
+};
