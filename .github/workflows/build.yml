@@ -1,0 +1,46 @@
+﻿name: Build Satisfactory Mod
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout Code Base
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download & Extract Custom Unreal Engine
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+        run: |
+          if (-not $env:GH_TOKEN) { throw "ACCESS_TOKEN secret is missing in Repo Settings -> Secrets -> Actions." }
+          $releases = gh release list --repo satisfactorymodding/UnrealEngine --limit 10 --json tagName,name | ConvertFrom-Json
+          if (-not $releases -or $releases.Count -eq 0) {
+            throw "No releases found. Verify you joined the EpicGames org on GitHub and ACCESS_TOKEN has repo scope."
+          }
+          Write-Host "Found releases:" ($releases.tagName -join ", ")
+          $tag = $releases[0].tagName
+          New-Item -ItemType Directory -Force -Path "C:\UE\Installer" | Out-Null
+          gh release download $tag --repo satisfactorymodding/UnrealEngine --pattern "UnrealEngine-CSS-Editor-Win64*" --dir "C:\UE\Installer"
+          Get-ChildItem "C:\UE\Installer"
+          7z x "C:\UE\Installer\UnrealEngine-CSS-Editor-Win64.exe" -o"C:\UE\EngineRoot" -y
+          Remove-Item "C:\UE\Installer" -Recurse -Force
+
+      - name: Package Cartograph with Alpakit
+        shell: pwsh
+        run: |
+          $uat = Get-ChildItem -Path "C:\UE\EngineRoot" -Filter "RunUAT.bat" -Recurse | Select-Object -First 1
+          if (-not $uat) { throw "RunUAT.bat not found in extracted engine." }
+          $proj = (Resolve-Path ".\FactoryGame.uproject").Path
+          $archiveDir = "$((Get-Location).Path)\PackagedMods"
+          & $uat.FullName PackagePlugin -Project="$proj" -PluginName="Cartograph" -Configuration="Shipping" -TargetPlatforms="Win64" -Archive -ArchiveDirectory="$archiveDir" -NoCompileEditor:$false
+
+      - name: Upload Compiled Mod Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cartograph-VRAM-Fix
+          path: ./PackagedMods/*.zip

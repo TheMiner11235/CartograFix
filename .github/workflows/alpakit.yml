@@ -1,0 +1,41 @@
+﻿name: Build Satisfactory Mod
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout Code Base
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download & Extract Custom Unreal Engine
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+        run: |
+          $release = gh release view --repo satisfactorymodding/UnrealEngine --json tagName,assets | ConvertFrom-Json
+          $asset = $release.assets | Where-Object { $_.name -like "*Win64*.zip" -or $_.name -like "*Editor*.zip" } | Select-Object -First 1
+          if (-not $asset) { throw "Could not find Windows Editor release asset." }
+          New-Item -ItemType Directory -Force -Path "C:\UE" | Out-Null
+          gh release download $release.tagName --repo satisfactorymodding/UnrealEngine --pattern $asset.name --dir "C:\UE"
+          Expand-Archive -Path "C:\UE\$($asset.name)" -DestinationPath "C:\UE\EngineRoot" -Force
+          Remove-Item "C:\UE\$($asset.name)" -Force
+
+      - name: Package Cartograph with Alpakit
+        shell: pwsh
+        run: |
+          $uat = Get-ChildItem -Path "C:\UE\EngineRoot" -Filter "RunUAT.bat" -Recurse | Select-Object -First 1
+          if (-not $uat) { throw "RunUAT.bat not found in extracted engine." }
+          $proj = (Resolve-Path ".\FactoryGame.uproject").Path
+          $archiveDir = "$((Get-Location).Path)\PackagedMods"
+          & $uat.FullName PackagePlugin -Project="$proj" -PluginName="Cartograph" -Configuration="Shipping" -TargetPlatforms="Win64" -Archive -ArchiveDirectory="$archiveDir" -NoCompileEditor:$false
+
+      - name: Upload Compiled Mod Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cartograph-VRAM-Fix
+          path: ./PackagedMods/*.zip
